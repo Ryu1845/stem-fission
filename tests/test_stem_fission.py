@@ -168,7 +168,7 @@ class StemSeparatorTest(unittest.TestCase):
     def test_overlapping_chunks_add_up_to_the_song(self) -> None:
         for extend_edges in (True, False):
             separator = StemSeparator(NoFeatures(), {("a",): Identity()}, ["a"], extend_edges=extend_edges)
-            for overlap in (1, 2, 4):
+            for overlap in (1, 10 / 9, 2, 4):
                 separator.overlap = overlap
                 for samples in (1, CHUNK_LENGTH // 2 + 1, CHUNK_LENGTH, 2 * CHUNK_LENGTH + 100):
                     with self.subTest(extend_edges=extend_edges, overlap=overlap, samples=samples):
@@ -178,7 +178,7 @@ class StemSeparatorTest(unittest.TestCase):
     def test_crossfades_are_continuous(self) -> None:
         lengths = (CHUNK_LENGTH // 2 + 1, CHUNK_LENGTH // 2 + 10000, CHUNK_LENGTH + 1, 2 * CHUNK_LENGTH + 100)
         for extend_edges in (True, False):
-            for overlap in (2, 4):
+            for overlap in (10 / 9, 2, 4):
                 for samples in lengths:
                     with self.subTest(extend_edges=extend_edges, overlap=overlap, samples=samples):
                         separator = StemSeparator(

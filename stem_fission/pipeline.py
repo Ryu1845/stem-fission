@@ -34,7 +34,7 @@ class StemSeparator:
     Attributes:
         stems: Names of the stems returned by :meth:`separate`.
         passes: Refinement passes per chunk. Only v1-Large refines its estimates.
-        overlap: Number of chunks that cover each sample.
+        overlap: Average number of chunks that cover each sample, at least 1.
     """
 
     def __init__(
@@ -46,7 +46,7 @@ class StemSeparator:
         residual: str | None = None,
         extend_edges: bool = True,
         passes: int = 1,
-        overlap: int = 2,
+        overlap: float = 2,
     ) -> None:
         self.encoder = encoder
         self.separators = separators
@@ -148,7 +148,7 @@ class StemSeparator:
     def _separate_song(self, mixture: Tensor) -> dict[str, Tensor]:
         """Separates ``mixture`` [channels, samples] at ``SAMPLE_RATE`` into stems of the same shape."""
         samples = mixture.shape[-1]
-        hop = CHUNK_LENGTH // self.overlap
+        hop = round(CHUNK_LENGTH / self.overlap)
         margin = CHUNK_LENGTH - hop
         padding = margin if self.extend_edges and samples > 2 * margin else 0
         if self.extend_edges:
@@ -163,15 +163,18 @@ class StemSeparator:
         weight = torch.zeros(mixture.shape[-1])
         for start in starts:
             end = min(start + CHUNK_LENGTH, mixture.shape[-1])
-            window = self._window(end - start, first=start == 0, last=end == mixture.shape[-1])
+            window = self._window(end - start, margin, first=start == 0, last=end == mixture.shape[-1])
             estimates = window * self._separate_chunk(mixture[:, start:end].to(self.device))
             total[..., start:end] += estimates.cpu()
             weight[start:end] += window.cpu()
         return dict(zip(names, (total / weight)[..., padding : padding + samples]))
 
-    def _window(self, length: int, first: bool, last: bool) -> Tensor:
-        """Weights of a chunk, which fades in and out except at the ends of the song."""
-        fade = CHUNK_LENGTH // 10 if self.overlap > 1 else 0
+    def _window(self, length: int, margin: int, first: bool, last: bool) -> Tensor:
+        """Weights of a chunk that shares ``margin`` samples with the next one.
+
+        It fades in and out except at the ends of the song.
+        """
+        fade = min(CHUNK_LENGTH // 10, margin)
         window = torch.ones(length, device=self.device)
         if not first:
             window[:fade] = torch.linspace(0, 1, fade, device=self.device)[:length]
