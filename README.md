@@ -18,9 +18,9 @@ Stem Fission is a music source separation model. It takes a song and splits it i
 | `v1-Small` | Song | `vocals`, `drums`, `bass`, `other` | 444M | 1.8 GB | 4 GB |
 | `dereverb-v1-Large` | Isolated vocals | `vocals`, `reverb` | 909M | 3.6 GB | 7 GB |
 
-`v1-Large` is our highest quality model. `v1-Small` is our smaller model for on-device inference, and it runs around 40x faster than the large model. Use `v1-Small` when you need fast results, or when you need to run on consumer hardware.
+`v1-Large` is our highest quality model. `v1-Small` is our smaller model for on-device inference, and it runs around 40x faster than the large model at the `highest` quality. Use `v1-Small` when you need fast results, or when you need to run on consumer hardware.
 
-This repository contains the reference inference code for the model. However, inference can be optimized much further using tuned kernels (which are not provided here, but are relatively easy to create given this implementation).
+This repository contains the reference inference code for the model. It includes [tuned kernels for CPUs with AMX](#cpu-kernels). On GPUs, inference can be optimized much further using tuned kernels (which are not provided here, but are relatively easy to create given this implementation).
 
 ## Installation
 
@@ -72,7 +72,7 @@ stem of `dereverb-v1-Large` are the residuals after subtracting the other stems,
 
 ## Quality Settings
 
-As noted above, this reference implementation is not optimized for speed, so tuned kernels can be used to speed up separation significantly. However, we do provide various quality settings here in order to control the tradeoff of quality vs speed.
+We provide various quality settings in order to control the tradeoff of quality vs speed.
 
 Songs are separated in overlapping chunks of 8 seconds, and `v1-Large` can refine its estimates in several passes. The
 quality setting (`--quality`, or `quality` in Python) sets both the overlap amounts, as well as how many passes are performed:
@@ -80,12 +80,22 @@ quality setting (`--quality`, or `quality` in Python) sets both the overlap amou
 | Quality | Passes (`v1-Large` only) | Chunks per sample | Time for `v1-Large` | Time for `v1-Small` |
 |---|---|---|---|---|
 | `medium` | 1 | 2 | 1× | 1× |
+| `balanced` | 2 | 1.1 | 1.1× | 0.6× |
 | `high` | 3 | 2 | 3× | 1× |
 | `highest` | 3 | 4 | 6× | 2× |
 
-`v1-Small` defaults to `medium`, while the others default to `highest`.
+`v1-Large` defaults to `balanced`, `v1-Small` to `medium` and `dereverb-v1-Large` to `highest`.
 
 `v1-Large` runs one network per stem, so separating *only* the vocals (or bass, or drums) takes one third of the time. `v1-Small` separates everything jointly, so that doesn't apply for it.
+
+## CPU Kernels
+
+On x86 processors with AMX (Intel Xeon since Sapphire Rapids) under Linux, the networks run in the kernels of
+[`kernels.cpp`](stem_fission/kernels.cpp), which need a C++ compiler such as `g++`. They are compiled on first use and
+cached in `~/.cache/torch/stem_fission`. PyTorch runs the networks everywhere else.
+
+The kernels compute in a mix of bfloat16 and 8-bit integers. To compare with PyTorch, set the environment variable
+`STEM_FISSION_KERNELS=0`, or pass a `dtype` in Python.
 
 ## Weights
 

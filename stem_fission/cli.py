@@ -28,7 +28,11 @@ def main() -> None:
     parser.add_argument("songs", nargs="+", type=Path, help="audio files to separate")
     parser.add_argument("--model", choices=MODELS, default="v1-Large", help="default: %(default)s")
     parser.add_argument("--stems", nargs="+", metavar="STEM", help="stems to write (default: all of the model's)")
-    parser.add_argument("--quality", choices=QUALITY, help="default: medium for v1-Small, highest for the other models")
+    parser.add_argument(
+        "--quality",
+        choices=QUALITY,
+        help="default: balanced for v1-Large, medium for v1-Small, highest for dereverb-v1-Large",
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("separated"), help="default: %(default)s")
     parser.add_argument("--weights-dir", type=Path, help="where weights are read from and downloaded to")
     parser.add_argument("--device", help="PyTorch device (default: cuda if available, otherwise cpu)")

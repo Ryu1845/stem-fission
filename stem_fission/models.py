@@ -67,6 +67,7 @@ MODELS = {
             ("bass",): "stem-fission-v1-Large-bass-ebeedc44.pt",
         },
         residual="other",
+        default_quality="balanced",
     ),
     "v1-Small": Model(
         stems=("vocals", "drums", "bass", "other"),

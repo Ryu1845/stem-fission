@@ -237,7 +237,7 @@ class ModelsTest(unittest.TestCase):
                 self.assertCountEqual(model.stems, separated + residual)
 
     def test_default_quality_depends_on_the_model(self) -> None:
-        defaults = {"v1-Large": "highest", "v1-Small": "medium", "dereverb-v1-Large": "highest"}
+        defaults = {"v1-Large": "balanced", "v1-Small": "medium", "dereverb-v1-Large": "highest"}
         for name, default in defaults.items():
             for quality in (None, *QUALITY):
                 with self.subTest(name, quality=quality), patch("stem_fission.pipeline.load_pretrained"):
