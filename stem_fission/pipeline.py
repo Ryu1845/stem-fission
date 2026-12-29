@@ -151,10 +151,10 @@ class StemSeparator:
         hop = round(CHUNK_LENGTH / self.overlap)
         margin = CHUNK_LENGTH - hop
         padding = margin if self.extend_edges and samples > 2 * margin else 0
-        if self.extend_edges:
+        if self.extend_edges and self.overlap >= 2:
             starts = [*range(0, padding + samples, hop)]  # chunks that start after the song hold only padding
-        else:
-            last = max(0, samples - CHUNK_LENGTH)
+        else:  # the last chunk must not be short, as it lacks context then and no other chunk makes up for it
+            last = max(0, samples + 2 * padding - CHUNK_LENGTH)
             starts = [*range(0, last, hop), last]
         mixture = F.pad(mixture, (padding, padding), mode="reflect")
 

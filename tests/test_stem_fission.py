@@ -187,6 +187,17 @@ class StemSeparatorTest(unittest.TestCase):
                         stem = separator.separate(torch.randn(2, samples), SAMPLE_RATE)["a"]
                         self.assertLess(stem.diff().abs().max(), 1e-3)
 
+    def test_no_chunk_is_short_at_a_small_overlap(self) -> None:
+        for extend_edges in (True, False):
+            for samples in (CHUNK_LENGTH + 1, 2 * CHUNK_LENGTH, 5 * CHUNK_LENGTH + 100):
+                with self.subTest(extend_edges=extend_edges, samples=samples):
+                    separator = StemSeparator(
+                        NoFeatures(), {("a",): Identity()}, ["a"], extend_edges=extend_edges, overlap=10 / 9
+                    )
+                    with patch.object(NoFeatures, "forward", return_value=None) as encode:
+                        separator.separate(torch.randn(2, samples), SAMPLE_RATE)
+                    self.assertEqual({call.args[0].shape[-1] for call in encode.call_args_list}, {CHUNK_LENGTH})
+
     def test_stems_have_the_length_of_the_song(self) -> None:
         separator = StemSeparator(NoFeatures(), {("a",): Identity()}, ["a", "rest"], residual="rest")
         for sample_rate, samples in ((48000, 11_520_031), (96000, 23_040_001)):
