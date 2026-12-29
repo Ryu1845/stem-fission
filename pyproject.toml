@@ -24,3 +24,4 @@ Repository = "https://github.com/facebookresearch/stem-fission"
 
 [tool.setuptools]
 packages = ["stem_fission"]
+package-data = { stem_fission = ["kernels.cpp"] }

@@ -20,6 +20,7 @@ N_FFT = 2048
 HOP_LENGTH = 441
 N_FREQS = N_FFT // 2 + 1
 HEAD_DIM = 64
+CPU_FRAMES = 50  # frames that are encoded or decoded at once on the CPU
 
 
 @dataclass(frozen=True)
@@ -186,6 +187,8 @@ class SpectralAttention(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         """Maps ``x`` [batch, frames, keys, dim] to [batch, frames, queries, dim]."""
+        if x.device.type == "cpu" and x.shape[1] > CPU_FRAMES:  # needs several GB per second of audio
+            return torch.cat([self(frames) for frames in x.split(CPU_FRAMES, dim=1)], dim=1)
         batch, frames, _, _ = x.shape
         key_value = self.key_value(self.norm(x)).flatten(0, 1).unflatten(-1, (self.heads, 2, -1))
         k, v = key_value.permute(3, 0, 2, 1, 4)
@@ -315,7 +318,7 @@ class Separator(nn.Module):
         if embedding is not None:
             x = x + embedding
         x = _add_residual(x, residuals[0])
-        band_rotary = _rotary(self.config.bands, x.device)
+        band_rotary = rotary_positions(self.config.bands, x.device)
         skips: list[Tensor] = []
         stride = 1
         for layer, next_stride, residual in zip(self.layers, self.config.strides, residuals[1:]):
@@ -326,7 +329,7 @@ class Separator(nn.Module):
                 skip = skips.pop()
                 x = self.upsample[len(skips)](x, skip)
             stride = next_stride
-            x = layer(x, _rotary(x.shape[1], x.device), band_rotary)
+            x = layer(x, rotary_positions(x.shape[1], x.device), band_rotary)
             x = _add_residual(x, residual)
         return self.decoder(x)
 
@@ -336,6 +339,6 @@ def _add_residual(x: Tensor, residual: Tensor) -> Tensor:
     return x + F.pad(residual, (0, 0, 0, 0, 0, x.shape[1] - residual.shape[1]))
 
 
-def _rotary(length: int, device: torch.device) -> Tensor:
+def rotary_positions(length: int, device: torch.device) -> Tensor:
     frequencies = 10000 ** (-torch.arange(0, HEAD_DIM, 2, device=device) / HEAD_DIM)
     return rotary_embedding(torch.outer(torch.arange(length, device=device), frequencies))

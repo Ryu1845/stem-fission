@@ -14,6 +14,7 @@ import torch.nn.functional as F
 import torchaudio
 from torch import Tensor
 
+from stem_fission import kernels
 from stem_fission.encoder import AudioEncoder
 from stem_fission.models import MODELS, load_pretrained
 from stem_fission.separator import CHANNELS, SAMPLE_RATE, Separator
@@ -74,7 +75,8 @@ class StemSeparator:
             quality: "medium", "high" or "highest", from fastest to best. Defaults to "medium"
                 for v1-Small and to "highest" for the other models.
             device: Defaults to CUDA when it is available and to the CPU otherwise.
-            dtype: Defaults to bfloat16 on CUDA and to float32 otherwise.
+            dtype: Defaults to bfloat16 on CUDA and to float32 otherwise. On CPUs with AMX, the default
+                is a mix of bfloat16 and 8-bit integers in kernels that are compiled on first use.
             weights_dir: Directory that holds the weights or that they are downloaded to,
                 by default PyTorch's hub directory.
         """
@@ -86,7 +88,8 @@ class StemSeparator:
         if unknown := set(stems) - set(spec.stems):
             raise ValueError(f"{model} separates {', '.join(spec.stems)}, not {', '.join(sorted(unknown))}")
         device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-        dtype = dtype or (torch.bfloat16 if device.type == "cuda" else torch.float32)
+        use_kernels = device.type == "cpu" and dtype is None and kernels.load_library() is not None
+        dtype = dtype or (torch.bfloat16 if device.type == "cuda" or use_kernels else torch.float32)
 
         load = partial(load_pretrained, device=device, dtype=dtype, weights_dir=weights_dir)
         encoder = load(AudioEncoder, spec.encoder, spec.encoder_weights)
@@ -95,6 +98,8 @@ class StemSeparator:
             for names, weights in spec.separator_weights.items()
             if spec.residual in stems or not set(names).isdisjoint(stems)
         }
+        if use_kernels:
+            kernels.accelerate((encoder, *separators.values()))
         return cls(
             encoder,
             separators,

@@ -4,6 +4,7 @@
 # LICENSE file in the root directory of this source tree.
 
 import contextlib
+import dataclasses
 import io
 import struct
 import tempfile
@@ -16,11 +17,11 @@ from urllib.error import HTTPError
 import torch
 from torch import Tensor, nn
 
-from stem_fission import MODELS, QUALITY, StemSeparator, cli
+from stem_fission import MODELS, QUALITY, StemSeparator, cli, kernels
 from stem_fission.audio import load_audio, save_wav
 from stem_fission.encoder import AudioEncoder, EncoderConfig
 from stem_fission.pipeline import CHUNK_LENGTH
-from stem_fission.separator import HOP_LENGTH, SAMPLE_RATE, Separator, SeparatorConfig
+from stem_fission.separator import HEAD_DIM, HOP_LENGTH, SAMPLE_RATE, Separator, SeparatorConfig
 
 ENCODER = EncoderConfig(dim=128, depth=1, heads=2)
 SEPARATOR = {
@@ -122,6 +123,45 @@ class EncoderTest(unittest.TestCase):
         expected = encoder(loud.expand(-1, 2, -1))
         torch.testing.assert_close(encoder(torch.cat((quiet, loud), dim=1)), expected)
         torch.testing.assert_close(encoder(torch.cat((loud, quiet), dim=1)), expected)
+
+
+@unittest.skipIf(kernels.load_library() is None, "needs a processor with AMX and a C++ compiler")
+class KernelsTest(unittest.TestCase):
+    def assert_similar(self, actual: Tensor, expected: Tensor, decibels: float) -> None:
+        error = (actual - expected).square().sum() / expected.square().sum()
+        self.assertLess(10 * error.log10().item(), -decibels)
+
+    def test_separators_match_pytorch(self) -> None:
+        sizes = {"dim": 128, "heads": 2, "bands": 40, "spectral_dim": 32, "spectral_heads": 4}
+        for name, config in VARIANTS.items():
+            model = random_model(Separator, dataclasses.replace(config, **sizes))
+            for samples in (SAMPLE_RATE, 30000):
+                with self.subTest(name, samples=samples):
+                    mixture, features = 0.1 * torch.randn(2, 2, samples), torch.randn(2, 50, 2, 1024)
+                    expected = Separator.forward(model, mixture, features, passes=2)
+                    self.assertTrue(kernels.accelerate([model]))
+                    self.assert_similar(model(mixture, features, passes=2), expected, decibels=40)
+                    del model._transform
+
+    def test_large_attention_scores(self) -> None:
+        config = dataclasses.replace(VARIANTS["band bias"], dim=128, heads=2, bands=40, spectral_dim=32)
+        model = random_model(Separator, config)
+        for layer in model.layers:
+            for block in (layer.time, layer.band):
+                block.attention.qkv.weight[: 2 * 2 * HEAD_DIM] *= 20  # the exponentials of these scores overflow
+        mixture, features = 0.1 * torch.randn(1, 2, SAMPLE_RATE), torch.randn(1, 100, 2, 1024)
+        expected = model(mixture, features)
+        kernels.accelerate([model])
+        self.assert_similar(model(mixture, features), expected, decibels=25)
+
+    def test_encoder_matches_pytorch(self) -> None:
+        for dim in (128, 160):  # heads of 64 and of 80 channels, which need padding
+            with self.subTest(dim=dim):
+                model = random_model(AudioEncoder, EncoderConfig(dim=8 * dim, depth=2, heads=8 * dim // (dim // 2)))
+                audio = 0.1 * torch.randn(2, 2, SAMPLE_RATE)
+                expected = model(audio)
+                kernels.accelerate([model])
+                self.assert_similar(model(audio), expected, decibels=35)
 
 
 class StemSeparatorTest(unittest.TestCase):

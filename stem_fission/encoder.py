@@ -111,12 +111,15 @@ class AudioEncoder(nn.Module):
         rotary = self._rotary(x.shape[1], x.device)
         x = self.patch_norm(x.flatten(1, 2))
         features = [self._pool(x)]
-        for block in self.blocks[:-1]:
-            x = block(x, rotary)
+        for index in range(len(self.blocks) - 1):
+            x = self._run_block(index, x, rotary)
             features.append(self._pool(x))
-        x = self.norm(self.blocks[-1](x, rotary))
+        x = self.norm(self._run_block(len(self.blocks) - 1, x, rotary))
         features.append(self._pool(x))
         return torch.stack(features, dim=2)
+
+    def _run_block(self, index: int, x: Tensor, rotary: Tensor) -> Tensor:
+        return self.blocks[index](x, rotary)
 
     def _rotary(self, steps: int, device: torch.device) -> Tensor:
         """Rotary embedding of the (step, patch) grid.
