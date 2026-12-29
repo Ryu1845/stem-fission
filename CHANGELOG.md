@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Kernels for x86 processors with AMX make separation on the CPU much faster. They are compiled on first use.
-- The new quality setting `balanced` refines the estimates in 2 passes and barely overlaps the chunks.
+- The new quality settings `fast` and `balanced` barely overlap the chunks and refine the estimates in 1 and 2 passes.
 - `v1-Large` defaults to `balanced` instead of `highest`, so its output changes. Use `--quality highest` for the previous
   output.
 - `StemSeparator.overlap` can be a fraction.

@@ -77,14 +77,18 @@ We provide various quality settings in order to control the tradeoff of quality 
 Songs are separated in overlapping chunks of 8 seconds, and `v1-Large` can refine its estimates in several passes. The
 quality setting (`--quality`, or `quality` in Python) sets both the overlap amounts, as well as how many passes are performed:
 
-| Quality | Passes (`v1-Large` only) | Chunks per sample | Time for `v1-Large` | Time for `v1-Small` |
-|---|---|---|---|---|
-| `medium` | 1 | 2 | 1× | 1× |
-| `balanced` | 2 | 1.1 | 1.1× | 0.6× |
-| `high` | 3 | 2 | 3× | 1× |
-| `highest` | 3 | 4 | 6× | 2× |
+| Quality | Passes (`v1-Large` only) | Chunks per sample | Time for `v1-Large` | Time for `v1-Small` | SDR of `v1-Large` vs `highest` |
+|---|---|---|---|---|---|
+| `fast` | 1 | 1.1 | 0.6× | 0.6× | −0.40 ± 0.13 dB |
+| `medium` | 1 | 2 | 1× | 1× | −0.56 ± 0.13 dB |
+| `balanced` | 2 | 1.1 | 1.1× | 0.6× | +0.19 ± 0.12 dB |
+| `high` | 3 | 2 | 3× | 1× | +0.07 ± 0.14 dB |
+| `highest` | 3 | 4 | 6× | 2× | 0 dB |
 
 `v1-Large` defaults to `balanced`, `v1-Small` to `medium` and `dereverb-v1-Large` to `highest`.
+
+The last column is the mean difference and its standard error on 16-second excerpts of 10 MUSDB18-HQ test songs, with the
+CPU kernels. That is too small a sample to rank `balanced`, `high` and `highest`. The other two models were not evaluated.
 
 `v1-Large` runs one network per stem, so separating *only* the vocals (or bass, or drums) takes one third of the time. `v1-Small` separates everything jointly, so that doesn't apply for it.
 
@@ -93,6 +97,17 @@ quality setting (`--quality`, or `quality` in Python) sets both the overlap amou
 On x86 processors with AMX (Intel Xeon since Sapphire Rapids) under Linux, the networks run in the kernels of
 [`kernels.cpp`](stem_fission/kernels.cpp), which need a C++ compiler such as `g++`. They are compiled on first use and
 cached in `~/.cache/torch/stem_fission`. PyTorch runs the networks everywhere else.
+
+Separating a 3-minute song into 4 stems took this long on a virtual machine with 4 cores (Sapphire Rapids):
+
+| Model | Quality | Time |
+|---|---|---|
+| `v1-Large` | `fast` | 9.3 min |
+| `v1-Large` | `balanced` (default) | 18.2 min |
+| `v1-Small` | `medium` (default) | 2.1 min |
+
+For comparison, `v1-Large` at `highest` would take about 27 hours there in PyTorch at float32, extrapolated from the time of
+one chunk.
 
 The kernels compute in a mix of bfloat16 and 8-bit integers. To compare with PyTorch, set the environment variable
 `STEM_FISSION_KERNELS=0`, or pass a `dtype` in Python.

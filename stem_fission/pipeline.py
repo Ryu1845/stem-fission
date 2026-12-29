@@ -22,7 +22,7 @@ from stem_fission.separator import CHANNELS, SAMPLE_RATE, Separator
 CHUNK_LENGTH = 8 * SAMPLE_RATE
 
 # Refinement passes per chunk and number of chunks that cover each sample.
-QUALITY = {"medium": (1, 2), "balanced": (2, 10 / 9), "high": (3, 2), "highest": (3, 4)}
+QUALITY = {"fast": (1, 10 / 9), "medium": (1, 2), "balanced": (2, 10 / 9), "high": (3, 2), "highest": (3, 4)}
 
 
 class StemSeparator:
@@ -72,8 +72,8 @@ class StemSeparator:
         Args:
             model: One of ``MODELS``: "v1-Large", "v1-Small" or "dereverb-v1-Large".
             stems: Stems to separate, by default all that the model supports.
-            quality: "medium", "balanced", "high" or "highest". Defaults to "balanced" for v1-Large,
-                "medium" for v1-Small and "highest" for dereverb-v1-Large.
+            quality: "fast", "medium", "balanced", "high" or "highest". Defaults to "balanced" for
+                v1-Large, "medium" for v1-Small and "highest" for dereverb-v1-Large.
             device: Defaults to CUDA when it is available and to the CPU otherwise.
             dtype: Defaults to bfloat16 on CUDA and to float32 otherwise. On CPUs with AMX, the default
                 is a mix of bfloat16 and 8-bit integers in kernels that are compiled on first use.
